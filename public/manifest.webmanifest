@@ -1,18 +1,59 @@
 {
-  "name": "BunkIQ — Personal Attendance Tracker",
+  "name": "BunkIQ",
   "short_name": "BunkIQ",
-  "description": "Personal dynamic attendance tracker with editable timetable, daily logging, bunk calculator, and subject-wise PDF reports.",
+  "id": "/",
+  "description": "Personal dynamic attendance tracker with editable timetable, offline logging, bunk predictor, cloud sync, and subject-wise PDF reports.",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#0B0F19",
-  "theme_color": "#0D9488",
+  "background_color": "#0B0F17",
+  "theme_color": "#0B0F17",
   "orientation": "portrait-primary",
+  "categories": ["education", "productivity"],
   "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
     {
       "src": "/icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Today's Attendance",
+      "short_name": "Today",
+      "url": "/?view=today",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Timetable",
+      "short_name": "Timetable",
+      "url": "/?view=timetable",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Analytics & PDF",
+      "short_name": "Analytics",
+      "url": "/?view=reports",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
     }
   ]
 }

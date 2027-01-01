@@ -16,7 +16,6 @@ import {
   FileDown,
   Plus,
   Trash2,
-  X,
 } from 'lucide-react';
 import { AppData, Subject } from '../types';
 import {
@@ -34,6 +33,7 @@ import {
 } from '../utils/attendance';
 import { generateSubjectPDF } from '../utils/pdfReport';
 import { ProgressRing } from './ProgressRing';
+import { Modal } from './ui/Modal';
 
 interface SubjectsViewProps {
   data: AppData;
@@ -322,234 +322,265 @@ export const SubjectsView: React.FC<SubjectsViewProps> = ({
         </>
       )}
 
-      {/* Subject Detail + What-If Modal (Elevated Glass) */}
-      {activeDetailStats && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-md p-4">
-          <div className="w-full max-w-2xl max-h-[88vh] flex flex-col rounded-3xl glass-modal overflow-hidden animate-fade-up">
-            <div className="p-5 sm:p-6 border-b border-slate-100 dark:border-white/[0.06] flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <span
-                    className="w-3 h-3 rounded-full"
-                    style={{ backgroundColor: activeDetailStats.subject.color }}
-                  />
-                  <h3 className="text-lg font-extrabold text-slate-900 dark:text-white truncate">
-                    {activeDetailStats.subject.name}
-                  </h3>
-                </div>
-                <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
-                  {activeDetailStats.percentage.toFixed(1)}% · Goal {activeDetailStats.target}% ·{' '}
-                  {activeDetailStats.totalHeld} held
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => generateSubjectPDF(data, activeDetailStats.subject)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold cursor-pointer"
-                >
-                  <FileDown className="w-3.5 h-3.5" /> PDF
-                </button>
-                <button
-                  onClick={() => {
-                    if (confirm(`Delete "${activeDetailStats.subject.name}"?`)) {
-                      onDeleteSubject(activeDetailStats.subject.id);
-                      setDetailSubjectId(null);
-                    }
-                  }}
-                  className="p-2 rounded-full text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/15 cursor-pointer"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-                <button
-                  onClick={() => setDetailSubjectId(null)}
-                  className="p-2 rounded-full hover:bg-slate-100 dark:hover:bg-white/[0.06] cursor-pointer"
-                >
-                  <X className="w-4 h-4 text-slate-500" />
-                </button>
-              </div>
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5">
-              {/* What-If Simulator */}
-              {(() => {
-                const effP =
-                  activeDetailStats.present +
-                  (data.profile.excusedCountsAsPresent ? activeDetailStats.excused : 0);
-                const tot = activeDetailStats.totalHeld;
-                const projSkip = tot + simSkip > 0 ? (effP / (tot + simSkip)) * 100 : 0;
-                const projAttend = tot + simAttend > 0 ? ((effP + simAttend) / (tot + simAttend)) * 100 : 0;
-                return (
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="p-4 rounded-2xl bg-slate-50 dark:bg-[#0B0F17] space-y-2">
-                      <div className="flex items-center justify-between text-xs text-slate-500 font-semibold">
-                        <span className="inline-flex items-center gap-1">
-                          <Calculator className="w-3.5 h-3.5" /> Skip next {simSkip}
-                        </span>
-                        <div className="flex gap-1">
-                          <button onClick={() => setSimSkip((v) => Math.max(1, v - 1))} className="w-6 h-6 rounded-full bg-white dark:bg-white/[0.08] font-bold cursor-pointer">-</button>
-                          <button onClick={() => setSimSkip((v) => Math.min(20, v + 1))} className="w-6 h-6 rounded-full bg-white dark:bg-white/[0.08] font-bold cursor-pointer">+</button>
-                        </div>
-                      </div>
-                      <div className={`font-mono text-2xl font-extrabold tabular-nums ${projSkip >= activeDetailStats.target ? 'text-emerald-600' : 'text-rose-600'}`}>
-                        {projSkip.toFixed(1)}%
-                      </div>
-                    </div>
-
-                    <div className="p-4 rounded-2xl bg-slate-50 dark:bg-[#0B0F17] space-y-2">
-                      <div className="flex items-center justify-between text-xs text-slate-500 font-semibold">
-                        <span>Attend next {simAttend}</span>
-                        <div className="flex gap-1">
-                          <button onClick={() => setSimAttend((v) => Math.max(1, v - 1))} className="w-6 h-6 rounded-full bg-white dark:bg-white/[0.08] font-bold cursor-pointer">-</button>
-                          <button onClick={() => setSimAttend((v) => Math.min(30, v + 1))} className="w-6 h-6 rounded-full bg-white dark:bg-white/[0.08] font-bold cursor-pointer">+</button>
-                        </div>
-                      </div>
-                      <div className={`font-mono text-2xl font-extrabold tabular-nums ${projAttend >= activeDetailStats.target ? 'text-emerald-600' : 'text-amber-600'}`}>
-                        {projAttend.toFixed(1)}%
-                      </div>
-                    </div>
-                  </div>
-                );
-              })()}
-
-              {/* Editable Log */}
-              {activeDetailRecords.length === 0 ? (
-                <p className="text-sm text-slate-400 text-center py-6">No records yet.</p>
-              ) : (
-                <div className="overflow-x-auto rounded-2xl border border-slate-100 dark:border-white/[0.06]">
-                  <table className="w-full text-xs">
-                    <thead className="bg-slate-50 dark:bg-white/[0.04] text-slate-500">
-                      <tr>
-                        <th className="text-left p-3 font-semibold">Date</th>
-                        <th className="text-left p-3 font-semibold">Time</th>
-                        <th className="text-left p-3 font-semibold">Status</th>
-                        <th className="text-left p-3 font-semibold">Reason</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 dark:divide-white/[0.04]">
-                      {activeDetailRecords.map((r) => (
-                        <tr key={r.id}>
-                          <td className="p-3 whitespace-nowrap font-semibold">
-                            {formatShortDate(r.date)}{' '}
-                            <span className="text-slate-400 font-normal">
-                              {DAY_SHORT[parseLocalISO(r.date).getDay()]}
-                            </span>
-                          </td>
-                          <td className="p-3 whitespace-nowrap font-mono text-slate-500 tabular-nums">
-                            {formatTime12(r.startTime)} · {formatDuration(minutesBetween(r.startTime, r.endTime))}
-                          </td>
-                          <td className="p-3">
-                            <span
-                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold capitalize ${
-                                r.status === 'present'
-                                  ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300'
-                                  : r.status === 'absent'
-                                  ? 'bg-rose-50 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300'
-                                  : 'bg-sky-50 text-sky-700 dark:bg-sky-500/20 dark:text-sky-300'
-                              }`}
-                            >
-                              {r.status}
-                            </span>
-                          </td>
-                          <td className="p-3">
-                            <input
-                              type="text"
-                              defaultValue={r.reason || ''}
-                              onBlur={(e) => {
-                                if (e.target.value !== (r.reason || '')) {
-                                  onUpdateRecordReason(r.id, e.target.value);
-                                }
-                              }}
-                              placeholder={r.status === 'absent' ? 'Add reason...' : '—'}
-                              className="w-full min-w-[120px] bg-transparent focus:outline-none border-b border-transparent focus:border-teal-500"
-                            />
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Add / Edit Subject Modal (Elevated Glass) */}
-      {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-md p-4">
-          <form
-            onSubmit={handleSubmit}
-            className="w-full max-w-md rounded-3xl glass-modal p-6 space-y-4 animate-fade-up"
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">
-                {editing ? 'Edit Subject' : 'New Subject'}
-              </h3>
+      {/* Subject Detail + What-If Modal (Portal, Viewport-Safe) */}
+      <Modal
+        open={Boolean(activeDetailStats)}
+        onClose={() => setDetailSubjectId(null)}
+        maxWidthClass="max-w-2xl"
+        title={
+          activeDetailStats ? (
+            <span className="inline-flex items-center gap-2 min-w-0">
+              <span
+                className="w-3 h-3 rounded-full shrink-0"
+                style={{ backgroundColor: activeDetailStats.subject.color }}
+              />
+              <span className="truncate">{activeDetailStats.subject.name}</span>
+            </span>
+          ) : (
+            ''
+          )
+        }
+        subtitle={
+          activeDetailStats
+            ? `${activeDetailStats.percentage.toFixed(1)}% · Goal ${activeDetailStats.target}% · ${activeDetailStats.totalHeld} held`
+            : undefined
+        }
+        headerActions={
+          activeDetailStats && (
+            <>
               <button
                 type="button"
-                onClick={() => setShowModal(false)}
-                className="p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-white/[0.06] cursor-pointer"
+                onClick={() => generateSubjectPDF(data, activeDetailStats.subject)}
+                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold cursor-pointer"
               >
-                <X className="w-4 h-4 text-slate-500" />
+                <FileDown className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">PDF</span>
               </button>
-            </div>
+              <button
+                type="button"
+                onClick={() => {
+                  if (confirm(`Delete "${activeDetailStats.subject.name}"?`)) {
+                    onDeleteSubject(activeDetailStats.subject.id);
+                    setDetailSubjectId(null);
+                  }
+                }}
+                aria-label="Delete subject"
+                className="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/15 cursor-pointer"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            </>
+          )
+        }
+      >
+        {activeDetailStats && (
+          <div className="space-y-5">
+            {/* What-If Simulator */}
+            {(() => {
+              const effP =
+                activeDetailStats.present +
+                (data.profile.excusedCountsAsPresent ? activeDetailStats.excused : 0);
+              const tot = activeDetailStats.totalHeld;
+              const projSkip = tot + simSkip > 0 ? (effP / (tot + simSkip)) * 100 : 0;
+              const projAttend = tot + simAttend > 0 ? ((effP + simAttend) / (tot + simAttend)) * 100 : 0;
+              return (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="p-4 rounded-2xl bg-slate-50 dark:bg-[#0B0F17] space-y-2">
+                    <div className="flex items-center justify-between text-xs text-slate-500 font-semibold">
+                      <span className="inline-flex items-center gap-1">
+                        <Calculator className="w-3.5 h-3.5" /> Skip next {simSkip}
+                      </span>
+                      <div className="flex gap-1.5">
+                        <button type="button" onClick={() => setSimSkip((v) => Math.max(1, v - 1))} className="w-7 h-7 rounded-full bg-white dark:bg-white/[0.08] font-bold cursor-pointer">-</button>
+                        <button type="button" onClick={() => setSimSkip((v) => Math.min(20, v + 1))} className="w-7 h-7 rounded-full bg-white dark:bg-white/[0.08] font-bold cursor-pointer">+</button>
+                      </div>
+                    </div>
+                    <div className={`font-mono text-2xl font-extrabold tabular-nums ${projSkip >= activeDetailStats.target ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+                      {projSkip.toFixed(1)}%
+                    </div>
+                  </div>
+
+                  <div className="p-4 rounded-2xl bg-slate-50 dark:bg-[#0B0F17] space-y-2">
+                    <div className="flex items-center justify-between text-xs text-slate-500 font-semibold">
+                      <span>Attend next {simAttend}</span>
+                      <div className="flex gap-1.5">
+                        <button type="button" onClick={() => setSimAttend((v) => Math.max(1, v - 1))} className="w-7 h-7 rounded-full bg-white dark:bg-white/[0.08] font-bold cursor-pointer">-</button>
+                        <button type="button" onClick={() => setSimAttend((v) => Math.min(30, v + 1))} className="w-7 h-7 rounded-full bg-white dark:bg-white/[0.08] font-bold cursor-pointer">+</button>
+                      </div>
+                    </div>
+                    <div className={`font-mono text-2xl font-extrabold tabular-nums ${projAttend >= activeDetailStats.target ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
+                      {projAttend.toFixed(1)}%
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* Editable Log */}
+            {activeDetailRecords.length === 0 ? (
+              <p className="text-sm text-slate-400 text-center py-6">No records yet.</p>
+            ) : (
+              <div className="overflow-x-auto rounded-2xl border border-slate-100 dark:border-white/[0.06]">
+                <table className="w-full text-xs">
+                  <thead className="bg-slate-50 dark:bg-white/[0.04] text-slate-500">
+                    <tr>
+                      <th className="text-left p-3 font-semibold">Date</th>
+                      <th className="text-left p-3 font-semibold">Time</th>
+                      <th className="text-left p-3 font-semibold">Status</th>
+                      <th className="text-left p-3 font-semibold">Reason</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-white/[0.04]">
+                    {activeDetailRecords.map((r) => (
+                      <tr key={r.id}>
+                        <td className="p-3 whitespace-nowrap font-semibold">
+                          {formatShortDate(r.date)}{' '}
+                          <span className="text-slate-400 font-normal">
+                            {DAY_SHORT[parseLocalISO(r.date).getDay()]}
+                          </span>
+                        </td>
+                        <td className="p-3 whitespace-nowrap font-mono text-slate-500 tabular-nums">
+                          {formatTime12(r.startTime)} · {formatDuration(minutesBetween(r.startTime, r.endTime))}
+                        </td>
+                        <td className="p-3">
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold capitalize ${
+                              r.status === 'present'
+                                ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300'
+                                : r.status === 'absent'
+                                ? 'bg-rose-50 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300'
+                                : 'bg-sky-50 text-sky-700 dark:bg-sky-500/20 dark:text-sky-300'
+                            }`}
+                          >
+                            {r.status}
+                          </span>
+                        </td>
+                        <td className="p-3">
+                          <input
+                            type="text"
+                            defaultValue={r.reason || ''}
+                            onBlur={(e) => {
+                              if (e.target.value !== (r.reason || '')) {
+                                onUpdateRecordReason(r.id, e.target.value);
+                              }
+                            }}
+                            placeholder={r.status === 'absent' ? 'Add reason...' : '—'}
+                            className="w-full min-w-[120px] bg-transparent focus:outline-none border-b border-transparent focus:border-teal-500"
+                          />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+      </Modal>
+
+      {/* Add / Edit Subject Modal (Portal, Viewport-Safe, Pinned Footer) */}
+      <Modal
+        open={showModal}
+        onClose={() => setShowModal(false)}
+        title={editing ? 'Edit Subject' : 'New Subject'}
+        subtitle="Track attendance against your target goal"
+        asForm
+        onSubmit={handleSubmit}
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setShowModal(false)}
+              className="h-10 px-4 rounded-full text-sm font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.06] cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="h-10 px-5 rounded-full bg-slate-900 dark:bg-teal-600 hover:opacity-90 text-white text-sm font-bold cursor-pointer"
+            >
+              {editing ? 'Save Changes' : 'Create Subject'}
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <label className="type-label text-slate-600 dark:text-slate-300 block">Subject Name</label>
             <input
               type="text"
               required
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
-              placeholder="Subject name"
-              className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-[#0B0F17] border border-slate-200 dark:border-white/[0.08] text-sm"
+              placeholder="e.g. Data Structures"
+              className="w-full h-11 px-3.5 rounded-2xl bg-slate-50 dark:bg-[#0B0F17] border border-slate-200 dark:border-white/[0.1] text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500/30"
             />
-            <div className="grid grid-cols-2 gap-3">
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <label className="type-label text-slate-600 dark:text-slate-300 block">Code (optional)</label>
               <input
                 type="text"
                 value={form.code}
                 onChange={(e) => setForm({ ...form, code: e.target.value })}
-                placeholder="Code (e.g. CS301)"
-                className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-[#0B0F17] border border-slate-200 dark:border-white/[0.08] text-sm font-mono uppercase"
+                placeholder="e.g. CS301"
+                className="w-full h-11 px-3.5 rounded-2xl bg-slate-50 dark:bg-[#0B0F17] border border-slate-200 dark:border-white/[0.1] text-sm font-mono uppercase text-slate-900 dark:text-white"
               />
+            </div>
+            <div className="space-y-1.5">
+              <label className="type-label text-slate-600 dark:text-slate-300 block">Target Goal %</label>
               <input
                 type="number"
                 min={1}
                 max={100}
                 value={form.targetPercent}
                 onChange={(e) => setForm({ ...form, targetPercent: e.target.value })}
-                placeholder={`Goal % (${data.profile.defaultTargetPercent})`}
-                className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-[#0B0F17] border border-slate-200 dark:border-white/[0.08] text-sm font-mono"
+                placeholder={String(data.profile.defaultTargetPercent)}
+                className="w-full h-11 px-3.5 rounded-2xl bg-slate-50 dark:bg-[#0B0F17] border border-slate-200 dark:border-white/[0.1] text-sm font-mono text-slate-900 dark:text-white"
               />
             </div>
-            <div className="flex flex-wrap gap-2">
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <label className="type-label text-slate-600 dark:text-slate-300 block">Faculty (optional)</label>
+              <input
+                type="text"
+                value={form.faculty}
+                onChange={(e) => setForm({ ...form, faculty: e.target.value })}
+                placeholder="e.g. Dr. Rao"
+                className="w-full h-11 px-3.5 rounded-2xl bg-slate-50 dark:bg-[#0B0F17] border border-slate-200 dark:border-white/[0.1] text-sm text-slate-900 dark:text-white"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label className="type-label text-slate-600 dark:text-slate-300 block">Default Room</label>
+              <input
+                type="text"
+                value={form.room}
+                onChange={(e) => setForm({ ...form, room: e.target.value })}
+                placeholder="e.g. A-204"
+                className="w-full h-11 px-3.5 rounded-2xl bg-slate-50 dark:bg-[#0B0F17] border border-slate-200 dark:border-white/[0.1] text-sm text-slate-900 dark:text-white"
+              />
+            </div>
+          </div>
+          <div className="space-y-2">
+            <label className="type-label text-slate-600 dark:text-slate-300 block">Color</label>
+            <div className="flex flex-wrap gap-2.5">
               {SUBJECT_COLORS.map((c) => (
                 <button
                   key={c}
                   type="button"
                   onClick={() => setForm({ ...form, color: c })}
+                  aria-label={`Select color ${c}`}
                   className={`w-7 h-7 rounded-full cursor-pointer transition-transform ${
-                    form.color === c ? 'scale-110 ring-2 ring-offset-2 ring-slate-400' : ''
+                    form.color === c ? 'scale-110 ring-2 ring-offset-2 ring-slate-400 dark:ring-offset-[#111722]' : ''
                   }`}
                   style={{ backgroundColor: c }}
                 />
               ))}
             </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setShowModal(false)}
-                className="px-4 py-2 rounded-full text-sm font-semibold text-slate-500 cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="px-5 py-2 rounded-full bg-slate-900 dark:bg-teal-600 text-white text-sm font-bold cursor-pointer"
-              >
-                {editing ? 'Save' : 'Create'}
-              </button>
-            </div>
-          </form>
+          </div>
         </div>
-      )}
+      </Modal>
     </div>
   );
 };

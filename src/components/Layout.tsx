@@ -1,16 +1,21 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
+  BarChart3,
   BookOpen,
   CalendarDays,
   CalendarRange,
   CheckCircle2,
   Download,
   FileText,
+  Home,
   Moon,
+  MoreHorizontal,
   Settings,
   Sun,
 } from 'lucide-react';
 import { AppView } from '../types';
+import { SyncStatusIndicator, type SyncIndicatorProps } from './ui/SyncStatusIndicator';
+import { Modal } from './ui/Modal';
 
 interface LayoutProps {
   activeView: AppView;
@@ -25,6 +30,7 @@ interface LayoutProps {
   onToggleTheme: () => void;
   canInstallPWA: boolean;
   onInstallPWA: () => void;
+  syncIndicator?: Omit<SyncIndicatorProps, 'variant'>;
   children: React.ReactNode;
 }
 
@@ -41,6 +47,17 @@ const PRIMARY_NAV: Array<{
   { id: 'reports', label: 'PDF Reports', shortLabel: 'Reports', icon: FileText },
 ];
 
+const MOBILE_NAV: Array<{
+  id: Exclude<AppView, 'subjects' | 'settings'>;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}> = [
+  { id: 'today', label: 'Home', icon: Home },
+  { id: 'calendar', label: 'Attendance', icon: CheckCircle2 },
+  { id: 'timetable', label: 'Timetable', icon: CalendarRange },
+  { id: 'reports', label: 'Analytics', icon: BarChart3 },
+];
+
 export const Layout: React.FC<LayoutProps> = ({
   activeView,
   onSelectView,
@@ -54,8 +71,11 @@ export const Layout: React.FC<LayoutProps> = ({
   onToggleTheme,
   canInstallPWA,
   onInstallPWA,
+  syncIndicator,
   children,
 }) => {
+  const [moreOpen, setMoreOpen] = useState(false);
+  const isMoreActive = activeView === 'subjects' || activeView === 'settings';
   const statusDot = !overallHasData
     ? 'bg-slate-300 dark:bg-slate-600'
     : overallPercent >= targetPercent + 5
@@ -169,6 +189,7 @@ export const Layout: React.FC<LayoutProps> = ({
 
           {/* Bottom Profile & Settings Footer */}
           <div className="p-4 space-y-2 border-t border-slate-200/50 dark:border-white/[0.06]">
+            {syncIndicator && <SyncStatusIndicator {...syncIndicator} variant="sidebar" />}
             {canInstallPWA && (
               <button
                 onClick={onInstallPWA}
@@ -227,6 +248,7 @@ export const Layout: React.FC<LayoutProps> = ({
         </button>
 
         <div className="flex items-center gap-2">
+          {syncIndicator && <SyncStatusIndicator {...syncIndicator} variant="mobile" />}
           {canInstallPWA && (
             <button
               onClick={onInstallPWA}
@@ -257,52 +279,165 @@ export const Layout: React.FC<LayoutProps> = ({
         </div>
       </header>
 
-      {/* Main Content Stage (8-point padding & 896px clean reading width) */}
-      <main className="flex-1 md:ml-64 min-h-screen pb-28 md:pb-12">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+      {/* Main Content Stage (8-point padding, balanced max-width up to 1920px) */}
+      <main className="flex-1 md:ml-64 min-h-screen min-w-0 pb-28 md:pb-12">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
           {children}
         </div>
       </main>
 
       {/* =========================================
-          TIER 1: Floating Glass Mobile Dock
+          TIER 1: Fixed Glass Mobile Bottom Navigation
+          Home · Attendance · Timetable · Analytics · More
           ========================================= */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 px-4 pb-safe pt-2 pointer-events-none no-print">
-        <div className="pointer-events-auto mx-auto max-w-md glass-shell border rounded-3xl p-2">
-          <div className="grid grid-cols-5 gap-1">
-            {PRIMARY_NAV.map((item) => {
+      <nav
+        aria-label="Mobile navigation"
+        className="md:hidden fixed bottom-0 inset-x-0 z-30 px-2 sm:px-4 pb-safe pt-2 pointer-events-none no-print"
+      >
+        <div className="pointer-events-auto mx-auto max-w-md glass-shell border rounded-3xl p-1.5 sm:p-2">
+          <div className="grid grid-cols-5 gap-0.5 sm:gap-1">
+            {MOBILE_NAV.map((item) => {
               const Icon = item.icon;
               const active = activeView === item.id;
-              const hasDot =
-                (item.id === 'today' && unmarkedCount > 0) ||
-                (item.id === 'subjects' && atRiskCount > 0);
+              const hasDot = item.id === 'today' && unmarkedCount > 0;
               return (
                 <button
                   key={item.id}
+                  type="button"
                   onClick={() => onSelectView(item.id)}
-                  className={`relative h-12 flex flex-col items-center justify-center rounded-2xl type-micro font-semibold transition-all cursor-pointer ${
+                  className={`relative min-h-[48px] min-w-0 px-0.5 flex flex-col items-center justify-center rounded-2xl text-[10px] sm:type-micro font-semibold transition-all cursor-pointer touch-manipulation ${
                     active
                       ? 'bg-slate-900 text-white dark:bg-teal-500/25 dark:text-teal-200 shadow-sm'
-                      : 'text-slate-500 dark:text-slate-400'
+                      : 'text-slate-500 dark:text-slate-400 active:bg-slate-200/50 dark:active:bg-white/[0.06]'
                   }`}
                 >
                   <div className="relative">
-                    <Icon className="w-4 h-4" />
+                    <Icon className="w-[18px] h-[18px]" />
                     {hasDot && !active && (
-                      <span
-                        className={`absolute -top-0.5 -right-1 w-2 h-2 rounded-full ${
-                          item.id === 'subjects' ? 'bg-rose-500' : 'bg-amber-500'
-                        }`}
-                      />
+                      <span className="absolute -top-0.5 -right-1 w-2 h-2 rounded-full bg-amber-500" />
                     )}
                   </div>
-                  <span className="mt-1">{item.shortLabel}</span>
+                  <span className="mt-1 truncate max-w-full">{item.label}</span>
                 </button>
               );
             })}
+
+            <button
+              type="button"
+              onClick={() => setMoreOpen(true)}
+              aria-label="More sections"
+              className={`relative min-h-[48px] min-w-0 px-0.5 flex flex-col items-center justify-center rounded-2xl text-[10px] sm:type-micro font-semibold transition-all cursor-pointer touch-manipulation ${
+                isMoreActive || moreOpen
+                  ? 'bg-slate-900 text-white dark:bg-teal-500/25 dark:text-teal-200 shadow-sm'
+                  : 'text-slate-500 dark:text-slate-400 active:bg-slate-200/50 dark:active:bg-white/[0.06]'
+              }`}
+            >
+              <div className="relative">
+                <MoreHorizontal className="w-[18px] h-[18px]" />
+                {atRiskCount > 0 && !isMoreActive && (
+                  <span className="absolute -top-0.5 -right-1 w-2 h-2 rounded-full bg-rose-500" />
+                )}
+              </div>
+              <span className="mt-1 truncate max-w-full">More</span>
+            </button>
           </div>
         </div>
       </nav>
+
+      {/* Secondary Mobile Sections Sheet (Subjects, Holidays, Settings) */}
+      <Modal
+        open={moreOpen}
+        onClose={() => setMoreOpen(false)}
+        title="More"
+        subtitle={
+          overallHasData
+            ? `Overall attendance: ${overallPercent.toFixed(1)}% · Target ${targetPercent}%`
+            : 'Subjects, Holidays & Preferences'
+        }
+        maxWidthClass="max-w-sm"
+      >
+        <div className="space-y-2">
+          <button
+            type="button"
+            onClick={() => {
+              onSelectView('subjects');
+              setMoreOpen(false);
+            }}
+            className={`w-full min-h-[56px] px-4 rounded-2xl flex items-center justify-between gap-3 transition-colors cursor-pointer ${
+              activeView === 'subjects'
+                ? 'bg-teal-500/15 border border-teal-500/30 text-teal-700 dark:text-teal-200'
+                : 'glass-well text-slate-800 dark:text-white'
+            }`}
+          >
+            <span className="flex items-center gap-3">
+              <BookOpen className="w-5 h-5 text-teal-500" />
+              <span className="text-left">
+                <span className="block text-sm font-bold">Subjects</span>
+                <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+                  Cards, bunk predictor &amp; reasons
+                </span>
+              </span>
+            </span>
+            {atRiskCount > 0 && (
+              <span className="px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-600 dark:text-rose-300 text-[11px] font-bold">
+                {atRiskCount} risk
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              onSelectView('calendar');
+              setMoreOpen(false);
+            }}
+            className="w-full min-h-[56px] px-4 rounded-2xl glass-well flex items-center gap-3 text-slate-800 dark:text-white transition-colors cursor-pointer"
+          >
+            <CalendarDays className="w-5 h-5 text-amber-500" />
+            <span className="text-left">
+              <span className="block text-sm font-bold">Holidays &amp; Exams</span>
+              <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+                Manage breaks &amp; non-class days
+              </span>
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              onSelectView('settings');
+              setMoreOpen(false);
+            }}
+            className={`w-full min-h-[56px] px-4 rounded-2xl flex items-center gap-3 transition-colors cursor-pointer ${
+              activeView === 'settings'
+                ? 'bg-teal-500/15 border border-teal-500/30 text-teal-700 dark:text-teal-200'
+                : 'glass-well text-slate-800 dark:text-white'
+            }`}
+          >
+            <Settings className="w-5 h-5 text-sky-500" />
+            <span className="text-left">
+              <span className="block text-sm font-bold">Settings</span>
+              <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+                Reminders, migration, account &amp; backups
+              </span>
+            </span>
+          </button>
+
+          {canInstallPWA && (
+            <button
+              type="button"
+              onClick={() => {
+                setMoreOpen(false);
+                onInstallPWA();
+              }}
+              className="w-full min-h-[48px] px-4 rounded-2xl bg-gradient-to-r from-teal-600 to-emerald-600 text-white flex items-center justify-center gap-2 text-sm font-bold shadow-md cursor-pointer"
+            >
+              <Download className="w-4 h-4" />
+              Install BunkIQ App
+            </button>
+          )}
+        </div>
+      </Modal>
     </div>
   );
 };

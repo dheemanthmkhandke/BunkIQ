@@ -173,16 +173,17 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
         </div>
 
         {/* Weekday Headers */}
-        <div className="grid grid-cols-7 gap-1.5 text-center text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+        <div className="grid grid-cols-7 gap-1 sm:gap-2 text-center text-[10px] sm:text-[11px] font-bold text-slate-400 uppercase tracking-wider">
           {DAY_SHORT.map((d) => (
-            <div key={d} className="py-1">
-              {d}
+            <div key={d} className="py-1 truncate">
+              <span className="hidden sm:inline">{d}</span>
+              <span className="sm:hidden">{d.slice(0, 1)}</span>
             </div>
           ))}
         </div>
 
         {/* Day Grid */}
-        <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
+        <div className="grid grid-cols-7 gap-1 sm:gap-2">
           {cells.map((cell, idx) => {
             if (!cell) return <div key={`empty_${idx}`} />;
             const holiday = getHolidayForDate(cell.iso, data.holidays);
@@ -222,20 +223,33 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               <button
                 key={cell.iso}
                 onClick={() => onJumpToDate(cell.iso)}
-                className={`relative min-h-[54px] sm:min-h-[68px] p-1.5 sm:p-2 rounded-xl border text-left flex flex-col justify-between transition-all cursor-pointer ${tone} ${
+                className={`relative min-h-[44px] sm:min-h-[68px] p-1 sm:p-2 rounded-xl border text-left flex flex-col justify-between transition-all cursor-pointer min-w-0 ${tone} ${
                   isToday ? 'ring-2 ring-teal-500 ring-offset-1 dark:ring-offset-[#111827]' : ''
                 }`}
               >
-                <span className="font-mono text-xs sm:text-sm font-bold tabular-nums">
+                <span className="font-mono text-[11px] sm:text-sm font-bold tabular-nums leading-none">
                   {cell.day}
                 </span>
-                <div className="flex items-center justify-between gap-1">
+                <div className="flex items-center justify-between gap-1 min-w-0">
                   {statusLabel ? (
-                    <span className="text-[9px] sm:text-[10px] font-bold truncate capitalize">
-                      {statusLabel}
-                    </span>
+                    <>
+                      <span className="hidden sm:inline text-[10px] font-bold truncate capitalize">
+                        {statusLabel}
+                      </span>
+                      <span
+                        className={`sm:hidden w-1.5 h-1.5 rounded-full ${
+                          holiday
+                            ? 'bg-sky-500'
+                            : absents === 0
+                            ? 'bg-emerald-500'
+                            : presents === 0
+                            ? 'bg-rose-500'
+                            : 'bg-amber-500'
+                        }`}
+                      />
+                    </>
                   ) : sessions.length > 0 ? (
-                    <span className="text-[9px] sm:text-[10px] font-medium text-slate-400 tabular-nums">
+                    <span className="hidden sm:inline text-[10px] font-medium text-slate-400 tabular-nums">
                       {sessions.length} cls
                     </span>
                   ) : null}
@@ -321,14 +335,14 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           </div>
         </div>
 
-        <form onSubmit={handleAddHoliday} className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+        <form onSubmit={handleAddHoliday} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5">
           <input
             type="text"
             required
             value={holForm.name}
             onChange={(e) => setHolForm({ ...holForm, name: e.target.value })}
             placeholder="Holiday or break name (e.g. Midterm Break)"
-            className="sm:col-span-4 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm"
+            className="sm:col-span-2 lg:col-span-4 w-full min-w-0 h-10 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white"
           />
           <input
             type="date"
@@ -341,7 +355,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 endDate: holForm.endDate < e.target.value ? e.target.value : holForm.endDate,
               })
             }
-            className="sm:col-span-2 px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs tabular-nums"
+            className="lg:col-span-2 w-full min-w-0 h-10 px-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white tabular-nums"
           />
           <input
             type="date"
@@ -349,12 +363,12 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             value={holForm.endDate}
             min={holForm.startDate}
             onChange={(e) => setHolForm({ ...holForm, endDate: e.target.value })}
-            className="sm:col-span-2 px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs tabular-nums"
+            className="lg:col-span-2 w-full min-w-0 h-10 px-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white tabular-nums"
           />
           <select
             value={holForm.kind}
             onChange={(e) => setHolForm({ ...holForm, kind: e.target.value as Holiday['kind'] })}
-            className="sm:col-span-2 px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold"
+            className="lg:col-span-2 w-full min-w-0 h-10 px-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-900 dark:text-white"
           >
             <option value="holiday">Holiday</option>
             <option value="exam">Exam</option>
@@ -362,7 +376,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           </select>
           <button
             type="submit"
-            className="sm:col-span-2 px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold cursor-pointer"
+            className="sm:col-span-2 lg:col-span-2 h-10 px-3 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold cursor-pointer"
           >
             Add
           </button>

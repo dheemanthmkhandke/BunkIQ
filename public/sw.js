@@ -1,5 +1,14 @@
-const CACHE_NAME = 'bunkiq-v1';
-const APP_SHELL = ['/', '/index.html', '/icon.svg', '/manifest.webmanifest'];
+const CACHE_NAME = 'bunkiq-v2';
+const APP_SHELL = [
+  '/',
+  '/index.html',
+  '/icon.svg',
+  '/icon-192.png',
+  '/icon-512.png',
+  '/icon-maskable-512.png',
+  '/apple-touch-icon.png',
+  '/manifest.webmanifest',
+];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -19,6 +28,7 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const { request } = event;
+  // Never cache cross-origin API calls (e.g. Supabase Auth, PostgREST, private signed URLs)
   if (request.method !== 'GET' || !request.url.startsWith(self.location.origin)) return;
 
   if (request.mode === 'navigate') {

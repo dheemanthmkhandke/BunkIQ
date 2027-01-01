@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
@@ -13,8 +13,6 @@ import {
   Trash2,
   Upload,
   X,
-  ZoomIn,
-  ZoomOut,
 } from 'lucide-react';
 import {
   AppData,
@@ -40,14 +38,14 @@ import {
   parsePastedText,
   parseTimetableFile,
 } from '../utils/timetableImport';
-import {
-  deleteTimetableAttachment,
-  loadTimetableAttachment,
-  saveTimetableAttachment,
-} from '../utils/storage';
+import { Modal } from './ui/Modal';
+import { TimetableAttachmentPanel } from './timetable/TimetableAttachmentPanel';
+import { useFileStorage } from '../hooks/useFileStorage';
 
 interface TimetableViewProps {
   data: AppData;
+  userId?: string | null;
+  isCloudMode?: boolean;
   onAddSubject: (subject: Subject) => void;
   onAddSlots: (slots: TimetableSlot[]) => void;
   onUpdateSlot: (slot: TimetableSlot) => void;
@@ -58,6 +56,8 @@ interface TimetableViewProps {
 
 export const TimetableView: React.FC<TimetableViewProps> = ({
   data,
+  userId = null,
+  isCloudMode = false,
   onAddSubject,
   onAddSlots,
   onUpdateSlot,
@@ -66,7 +66,6 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
   onSetAttachmentMeta,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const photoInputRef = useRef<HTMLInputElement>(null);
 
   const [activeDayFilter, setActiveDayFilter] = useState<number | 'all'>('all');
   const [importMenuOpen, setImportMenuOpen] = useState(false);
@@ -77,9 +76,12 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
   const [importError, setImportError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
-  const [attachmentUrl, setAttachmentUrl] = useState<string | null>(null);
-  const [attachmentType, setAttachmentType] = useState<string>('');
-  const [attachmentZoom, setAttachmentZoom] = useState(1);
+  const fileStorage = useFileStorage({
+    userId,
+    isCloudMode,
+    initialMeta: data.attachmentMeta ?? null,
+    onMetaChange: onSetAttachmentMeta,
+  });
 
   const [showSlotModal, setShowSlotModal] = useState(false);
   const [editingSlotId, setEditingSlotId] = useState<string | null>(null);
@@ -96,20 +98,6 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
     faculty: '',
     type: 'lecture' as ClassType,
   });
-
-  useEffect(() => {
-    let activeUrl: string | null = null;
-    loadTimetableAttachment().then((att) => {
-      if (att) {
-        activeUrl = att.url;
-        setAttachmentUrl(att.url);
-        setAttachmentType(att.type);
-      }
-    });
-    return () => {
-      if (activeUrl) URL.revokeObjectURL(activeUrl);
-    };
-  }, []);
 
   const flash = (msg: string) => {
     setToast(msg);
@@ -161,33 +149,24 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
   };
 
   const handleReferenceUpload = async (file: File) => {
-    try {
-      await saveTimetableAttachment(file);
-      if (attachmentUrl) URL.revokeObjectURL(attachmentUrl);
-      const url = URL.createObjectURL(file);
-      setAttachmentUrl(url);
-      setAttachmentType(file.type);
-      setAttachmentZoom(1);
-      onSetAttachmentMeta({
-        name: file.name,
-        type: file.type,
-        size: file.size,
-        uploadedAt: new Date().toISOString(),
-      });
-      setImportPanel('photo');
-      flash('Reference saved offline');
-    } catch {
-      setImportError('Could not save reference file.');
+    const res = await fileStorage.uploadOrReplaceFile(file);
+    setImportPanel('photo');
+    if (res.ok) {
+      flash(
+        !isCloudMode
+          ? 'Reference saved offline'
+          : !fileStorage.isOnline
+          ? 'Saved offline — queued for cloud upload'
+          : 'Uploaded to private cloud storage'
+      );
+    } else if (res.error) {
+      flash(res.error);
     }
   };
 
   const handleRemoveReference = async () => {
-    await deleteTimetableAttachment();
-    if (attachmentUrl) URL.revokeObjectURL(attachmentUrl);
-    setAttachmentUrl(null);
-    setAttachmentType('');
-    onSetAttachmentMeta(null);
-    flash('Reference removed');
+    const res = await fileStorage.removeFile();
+    flash(res.ok ? 'Reference removed' : res.error || 'Could not remove reference');
   };
 
   const openAddModal = (defaultDay?: number) => {
@@ -335,7 +314,7 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
             {importMenuOpen && (
               <>
                 <div className="fixed inset-0 z-10" onClick={() => setImportMenuOpen(false)} />
-                <div className="absolute right-0 mt-2 w-60 z-20 rounded-2xl glass-modal p-2 type-label animate-fade-up">
+                <div className="absolute left-0 sm:left-auto sm:right-0 mt-2 w-60 max-w-[calc(100vw-2rem)] z-20 rounded-2xl glass-modal p-2 type-label animate-fade-up">
                   <button
                     onClick={() => {
                       setImportPanel('file');
@@ -372,7 +351,7 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
                     <ImageIcon className="w-4 h-4 text-amber-500" />
                     <div>
                       <div className="font-bold text-slate-900 dark:text-white">
-                        {attachmentUrl ? 'View Photo / PDF' : 'Pin Photo / PDF'}
+                        {fileStorage.previewUrl ? 'View Photo / PDF' : 'Pin Photo / PDF'}
                       </div>
                       <div className="text-[11px] text-slate-400 font-normal">Keep reference handy</div>
                     </div>
@@ -496,96 +475,26 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
       )}
 
       {importPanel === 'photo' && (
-        <div className="surface-card p-6 space-y-4 animate-fade-up">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                Timetable Reference
-              </h3>
-              <p className="text-xs text-slate-500">
-                {data.attachmentMeta?.name || 'Upload a photo or PDF to keep handy while editing'}
-              </p>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <input
-                ref={photoInputRef}
-                type="file"
-                accept="image/*,application/pdf"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file) handleReferenceUpload(file);
-                  e.target.value = '';
-                }}
-                className="hidden"
-              />
-              {attachmentUrl && attachmentType.startsWith('image/') && (
-                <>
-                  <button
-                    onClick={() => setAttachmentZoom((z) => Math.max(0.75, z - 0.25))}
-                    className="p-2 rounded-full bg-slate-100 dark:bg-white/[0.06] cursor-pointer"
-                  >
-                    <ZoomOut className="w-4 h-4" />
-                  </button>
-                  <button
-                    onClick={() => setAttachmentZoom((z) => Math.min(2.5, z + 0.25))}
-                    className="p-2 rounded-full bg-slate-100 dark:bg-white/[0.06] cursor-pointer"
-                  >
-                    <ZoomIn className="w-4 h-4" />
-                  </button>
-                </>
-              )}
-              <button
-                onClick={() => photoInputRef.current?.click()}
-                className="px-3.5 py-1.5 rounded-full bg-slate-900 dark:bg-teal-600 text-white text-xs font-bold cursor-pointer"
-              >
-                {attachmentUrl ? 'Replace' : 'Upload'}
-              </button>
-              {attachmentUrl && (
-                <button
-                  onClick={handleRemoveReference}
-                  className="p-2 rounded-full text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/15 cursor-pointer"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              )}
-              <button
-                onClick={() => setImportPanel('none')}
-                className="p-2 rounded-full hover:bg-slate-100 dark:hover:bg-white/[0.06] cursor-pointer"
-              >
-                <X className="w-4 h-4 text-slate-400" />
-              </button>
-            </div>
-          </div>
-
-          {attachmentUrl ? (
-            attachmentType === 'application/pdf' ? (
-              <iframe
-                src={attachmentUrl}
-                title="Timetable PDF Reference"
-                className="w-full h-96 rounded-2xl border border-slate-200 dark:border-white/[0.08]"
-              />
-            ) : (
-              <div className="overflow-auto max-h-96 rounded-2xl bg-slate-100 dark:bg-black/30 p-2">
-                <img
-                  src={attachmentUrl}
-                  alt="Timetable reference"
-                  style={{ width: `${attachmentZoom * 100}%`, maxWidth: 'none' }}
-                  className="rounded-xl"
-                />
-              </div>
-            )
-          ) : (
-            <div
-              onClick={() => photoInputRef.current?.click()}
-              className="border-2 border-dashed border-slate-200 dark:border-white/[0.12] hover:border-amber-500 rounded-2xl p-9 text-center cursor-pointer transition-colors"
-            >
-              <ImageIcon className="w-7 h-7 text-amber-500 mx-auto mb-2" />
-              <div className="text-sm font-bold text-slate-800 dark:text-white">
-                Click to pin your timetable screenshot or PDF
-              </div>
-            </div>
-          )}
-        </div>
+        <TimetableAttachmentPanel
+          previewUrl={fileStorage.previewUrl}
+          previewType={fileStorage.previewType}
+          meta={fileStorage.meta ?? data.attachmentMeta ?? null}
+          source={fileStorage.source}
+          isCloudMode={isCloudMode}
+          isOnline={fileStorage.isOnline}
+          uploadState={fileStorage.uploadState}
+          uploadProgress={fileStorage.uploadProgress}
+          error={fileStorage.error}
+          warning={fileStorage.warning}
+          isRefreshingUrl={fileStorage.isRefreshingUrl}
+          onSelectFile={(file) => void handleReferenceUpload(file)}
+          onRemove={() => void handleRemoveReference()}
+          onDownload={() => void fileStorage.downloadFile()}
+          onRetry={() => void fileStorage.retryUpload()}
+          onRefreshUrl={() => void fileStorage.refreshSignedUrl()}
+          onPreviewError={() => void fileStorage.handlePreviewLoadError()}
+          onClose={() => setImportPanel('none')}
+        />
       )}
 
       {/* Import Preview */}
@@ -830,141 +739,152 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
         </>
       )}
 
-      {/* Clean Add / Edit Modal (Elevated Glass) */}
-      {showSlotModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-md p-4 overflow-y-auto">
-          <form
-            onSubmit={handleSlotSubmit}
-            className="w-full max-w-md rounded-3xl glass-modal p-6 space-y-4 animate-fade-up my-auto"
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">
-                {editingSlotId ? 'Edit Class' : 'Add Class'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowSlotModal(false)}
-                className="p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-white/[0.06] cursor-pointer"
-              >
-                <X className="w-4 h-4 text-slate-500" />
-              </button>
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-bold text-slate-500">Subject</label>
-                {data.subjects.length > 0 && !editingSlotId && (
-                  <button
-                    type="button"
-                    onClick={() => setCreateInlineSubject((v) => !v)}
-                    className="text-xs font-bold text-teal-600 cursor-pointer"
-                  >
-                    {createInlineSubject ? 'Choose existing' : '+ New subject'}
-                  </button>
-                )}
-              </div>
-
-              {createInlineSubject || data.subjects.length === 0 ? (
-                <div className="space-y-2.5 p-3 rounded-2xl bg-slate-50 dark:bg-[#0B0F17]">
-                  <div className="grid grid-cols-3 gap-2">
-                    <input
-                      type="text"
-                      required
-                      value={slotForm.newSubjectName}
-                      onChange={(e) => setSlotForm({ ...slotForm, newSubjectName: e.target.value })}
-                      placeholder="Subject name"
-                      className="col-span-2 px-3 py-2 rounded-xl bg-white dark:bg-[#111722] border border-slate-200 dark:border-white/[0.08] text-sm"
-                    />
-                    <input
-                      type="text"
-                      value={slotForm.newSubjectCode}
-                      onChange={(e) => setSlotForm({ ...slotForm, newSubjectCode: e.target.value })}
-                      placeholder="Code"
-                      className="px-3 py-2 rounded-xl bg-white dark:bg-[#111722] border border-slate-200 dark:border-white/[0.08] text-sm font-mono uppercase"
-                    />
-                  </div>
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    {SUBJECT_COLORS.map((c) => (
-                      <button
-                        key={c}
-                        type="button"
-                        onClick={() => setSlotForm({ ...slotForm, newSubjectColor: c })}
-                        className={`w-6 h-6 rounded-full cursor-pointer transition-transform ${
-                          slotForm.newSubjectColor === c ? 'scale-110 ring-2 ring-offset-2 ring-slate-400' : ''
-                        }`}
-                        style={{ backgroundColor: c }}
-                      />
-                    ))}
-                  </div>
-                </div>
-              ) : (
-                <select
-                  value={slotForm.subjectId}
-                  onChange={(e) => setSlotForm({ ...slotForm, subjectId: e.target.value })}
-                  className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-[#0B0F17] border border-slate-200 dark:border-white/[0.08] text-sm font-semibold"
+      {/* Clean Add / Edit Modal (Portal, Viewport-Safe, Pinned Footer) */}
+      <Modal
+        open={showSlotModal}
+        onClose={() => setShowSlotModal(false)}
+        title={editingSlotId ? 'Edit Class' : 'Add Class'}
+        subtitle="Changes sync automatically to your daily schedule"
+        asForm
+        onSubmit={handleSlotSubmit}
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setShowSlotModal(false)}
+              className="h-10 px-4 rounded-full text-sm font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.06] cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="h-10 px-5 rounded-full bg-slate-900 dark:bg-teal-600 hover:opacity-90 text-white text-sm font-bold cursor-pointer"
+            >
+              {editingSlotId ? 'Save Changes' : 'Add Class'}
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <label className="type-label text-slate-600 dark:text-slate-300">Subject</label>
+              {data.subjects.length > 0 && !editingSlotId && (
+                <button
+                  type="button"
+                  onClick={() => setCreateInlineSubject((v) => !v)}
+                  className="type-label text-teal-600 dark:text-teal-400 hover:underline cursor-pointer"
                 >
-                  {data.subjects.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
+                  {createInlineSubject ? 'Choose existing' : '+ New subject'}
+                </button>
               )}
             </div>
 
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-500">
-                {editingSlotId ? 'Day' : 'Days'}
-              </label>
-              <div className="grid grid-cols-7 gap-1">
-                {WEEK_ORDER.map((d) => {
-                  const selected = slotForm.days.includes(d);
-                  return (
+            {createInlineSubject || data.subjects.length === 0 ? (
+              <div className="space-y-3 p-3.5 rounded-2xl bg-slate-50 dark:bg-[#0B0F17] border border-slate-200/70 dark:border-white/[0.06]">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <input
+                    type="text"
+                    required
+                    value={slotForm.newSubjectName}
+                    onChange={(e) => setSlotForm({ ...slotForm, newSubjectName: e.target.value })}
+                    placeholder="Subject name"
+                    className="sm:col-span-2 w-full h-10 px-3 rounded-xl bg-white dark:bg-[#111722] border border-slate-200 dark:border-white/[0.1] text-sm text-slate-900 dark:text-white"
+                  />
+                  <input
+                    type="text"
+                    value={slotForm.newSubjectCode}
+                    onChange={(e) => setSlotForm({ ...slotForm, newSubjectCode: e.target.value })}
+                    placeholder="Code"
+                    className="w-full h-10 px-3 rounded-xl bg-white dark:bg-[#111722] border border-slate-200 dark:border-white/[0.1] text-sm font-mono uppercase text-slate-900 dark:text-white"
+                  />
+                </div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  {SUBJECT_COLORS.map((c) => (
                     <button
-                      key={d}
+                      key={c}
                       type="button"
-                      onClick={() => toggleDaySelection(d)}
-                      className={`py-2 rounded-xl text-[11px] font-bold transition-all cursor-pointer ${
-                        selected
-                          ? 'bg-slate-900 text-white dark:bg-teal-600'
-                          : 'bg-slate-100 dark:bg-white/[0.06] text-slate-500 dark:text-slate-400'
+                      onClick={() => setSlotForm({ ...slotForm, newSubjectColor: c })}
+                      aria-label={`Select color ${c}`}
+                      className={`w-6 h-6 rounded-full cursor-pointer transition-transform ${
+                        slotForm.newSubjectColor === c ? 'scale-110 ring-2 ring-offset-2 ring-slate-400 dark:ring-offset-[#0B0F17]' : ''
                       }`}
-                    >
-                      {DAY_SHORT[d]}
-                    </button>
-                  );
-                })}
+                      style={{ backgroundColor: c }}
+                    />
+                  ))}
+                </div>
               </div>
-            </div>
+            ) : (
+              <select
+                value={slotForm.subjectId}
+                onChange={(e) => setSlotForm({ ...slotForm, subjectId: e.target.value })}
+                className="w-full h-11 px-3.5 rounded-2xl bg-slate-50 dark:bg-[#0B0F17] border border-slate-200 dark:border-white/[0.1] text-sm font-semibold text-slate-900 dark:text-white"
+              >
+                {data.subjects.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="text-xs font-bold text-slate-500 mb-1 block">Start</label>
-                <input
-                  type="time"
-                  required
-                  value={slotForm.startTime}
-                  onChange={(e) => setSlotForm({ ...slotForm, startTime: e.target.value })}
-                  className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-[#0B0F17] border border-slate-200 dark:border-white/[0.08] text-sm font-mono"
-                />
-              </div>
-              <div>
-                <label className="text-xs font-bold text-slate-500 mb-1 block">End</label>
-                <input
-                  type="time"
-                  required
-                  value={slotForm.endTime}
-                  onChange={(e) => setSlotForm({ ...slotForm, endTime: e.target.value })}
-                  className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-[#0B0F17] border border-slate-200 dark:border-white/[0.08] text-sm font-mono"
-                />
-              </div>
+          <div className="space-y-2">
+            <label className="type-label text-slate-600 dark:text-slate-300 block">
+              {editingSlotId ? 'Day' : 'Days (tap multiple to repeat)'}
+            </label>
+            <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
+              {WEEK_ORDER.map((d) => {
+                const selected = slotForm.days.includes(d);
+                return (
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={() => toggleDaySelection(d)}
+                    className={`h-10 rounded-xl text-[10px] sm:text-xs font-bold transition-all cursor-pointer ${
+                      selected
+                        ? 'bg-slate-900 text-white dark:bg-teal-600'
+                        : 'bg-slate-100 dark:bg-white/[0.06] text-slate-500 dark:text-slate-400'
+                    }`}
+                  >
+                    <span className="hidden sm:inline">{DAY_SHORT[d]}</span>
+                    <span className="sm:hidden">{DAY_SHORT[d].slice(0, 2)}</span>
+                  </button>
+                );
+              })}
             </div>
+          </div>
 
-            <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <label className="type-label text-slate-600 dark:text-slate-300 block">Start Time</label>
+              <input
+                type="time"
+                required
+                value={slotForm.startTime}
+                onChange={(e) => setSlotForm({ ...slotForm, startTime: e.target.value })}
+                className="w-full h-11 px-3.5 rounded-2xl bg-slate-50 dark:bg-[#0B0F17] border border-slate-200 dark:border-white/[0.1] text-sm font-mono text-slate-900 dark:text-white"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label className="type-label text-slate-600 dark:text-slate-300 block">End Time</label>
+              <input
+                type="time"
+                required
+                value={slotForm.endTime}
+                onChange={(e) => setSlotForm({ ...slotForm, endTime: e.target.value })}
+                className="w-full h-11 px-3.5 rounded-2xl bg-slate-50 dark:bg-[#0B0F17] border border-slate-200 dark:border-white/[0.1] text-sm font-mono text-slate-900 dark:text-white"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <label className="type-label text-slate-600 dark:text-slate-300 block">Class Type</label>
               <select
                 value={slotForm.type}
                 onChange={(e) => setSlotForm({ ...slotForm, type: e.target.value as ClassType })}
-                className="w-full px-3 py-2.5 rounded-2xl bg-slate-50 dark:bg-[#0B0F17] border border-slate-200 dark:border-white/[0.08] text-xs font-semibold"
+                className="w-full h-11 px-3.5 rounded-2xl bg-slate-50 dark:bg-[#0B0F17] border border-slate-200 dark:border-white/[0.1] text-sm font-semibold text-slate-900 dark:text-white"
               >
                 <option value="lecture">Lecture</option>
                 <option value="lab">Lab</option>
@@ -972,33 +892,20 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
                 <option value="seminar">Seminar</option>
                 <option value="other">Other</option>
               </select>
+            </div>
+            <div className="space-y-1.5">
+              <label className="type-label text-slate-600 dark:text-slate-300 block">Room (optional)</label>
               <input
                 type="text"
                 value={slotForm.room}
                 onChange={(e) => setSlotForm({ ...slotForm, room: e.target.value })}
-                placeholder="Room (optional)"
-                className="w-full px-3 py-2.5 rounded-2xl bg-slate-50 dark:bg-[#0B0F17] border border-slate-200 dark:border-white/[0.08] text-xs"
+                placeholder="e.g. A-204"
+                className="w-full h-11 px-3.5 rounded-2xl bg-slate-50 dark:bg-[#0B0F17] border border-slate-200 dark:border-white/[0.1] text-sm text-slate-900 dark:text-white"
               />
             </div>
-
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setShowSlotModal(false)}
-                className="px-4 py-2 rounded-full text-sm font-semibold text-slate-500 cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="px-5 py-2 rounded-full bg-slate-900 dark:bg-teal-600 text-white text-sm font-bold cursor-pointer"
-              >
-                {editingSlotId ? 'Save' : 'Add'}
-              </button>
-            </div>
-          </form>
+          </div>
         </div>
-      )}
+      </Modal>
     </div>
   );
 };

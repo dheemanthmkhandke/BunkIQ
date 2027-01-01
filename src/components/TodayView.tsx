@@ -40,6 +40,7 @@ import {
   todayISO,
 } from '../utils/attendance';
 import { ProgressRing } from './ProgressRing';
+import { Modal } from './ui/Modal';
 
 interface TodayViewProps {
   data: AppData;
@@ -257,7 +258,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
         <div className="glass-hero text-white p-6 sm:p-8">
           <div className="absolute -right-16 -top-16 w-64 h-64 rounded-full bg-teal-400/25 blur-3xl pointer-events-none" />
           <div className="absolute -left-16 -bottom-24 w-56 h-56 rounded-full bg-sky-400/18 blur-3xl pointer-events-none" />
-          <div className="relative flex items-center justify-between gap-6">
+          <div className="relative flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-4 sm:gap-6">
             <div className="space-y-2 min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="type-overline text-teal-200/90">
@@ -270,7 +271,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                 )}
               </div>
 
-              <div className="flex items-baseline gap-3">
+              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                 <span className="font-mono type-display text-white">
                   {overall.totalHeld > 0 ? `${overall.percentage.toFixed(1)}%` : '—'}
                 </span>
@@ -288,12 +289,12 @@ export const TodayView: React.FC<TodayViewProps> = ({
               </p>
             </div>
 
-            <div className="shrink-0">
+            <div className="shrink-0 self-start sm:self-center">
               <ProgressRing
                 value={overall.percentage}
                 target={overall.target}
-                size={96}
-                strokeWidth={8}
+                size={84}
+                strokeWidth={7}
                 color={
                   overall.totalHeld === 0
                     ? '#475569'
@@ -312,8 +313,8 @@ export const TodayView: React.FC<TodayViewProps> = ({
           </div>
 
           {/* Sleek 5-Day Glass Strip */}
-          <div className="relative mt-6 pt-6 border-t border-white/12 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 flex-1">
+          <div className="relative mt-6 pt-5 border-t border-white/12 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 sm:gap-2 flex-1 min-w-[220px]">
               {dayStrip.map((d) => {
                 const active = d.iso === selectedDate;
                 return (
@@ -338,7 +339,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
             {unmarkedPast.length > 0 && (
               <button
                 onClick={() => setShowUnmarked((v) => !v)}
-                className="shrink-0 h-10 px-4 rounded-2xl bg-amber-400/20 border border-amber-300/25 text-amber-200 hover:bg-amber-400/30 type-label transition-colors cursor-pointer"
+                className="shrink-0 h-9 px-3.5 rounded-2xl bg-amber-400/20 border border-amber-300/25 text-amber-200 hover:bg-amber-400/30 type-label transition-colors cursor-pointer"
               >
                 {unmarkedPast.length} missed
               </button>
@@ -542,11 +543,11 @@ export const TodayView: React.FC<TodayViewProps> = ({
                   </div>
 
                   {/* Minimal Tactile Controls (Tier-3 Glass Well) */}
-                  <div className="flex items-center gap-2 shrink-0 justify-end">
+                  <div className="flex flex-wrap items-center gap-2 shrink-0 justify-between sm:justify-end">
                     <div className="inline-flex items-center p-1 rounded-full glass-well">
                       <button
                         onClick={() => handleStatus(session, 'present')}
-                        className={`inline-flex items-center gap-1.5 h-8 px-4 rounded-full type-label transition-all cursor-pointer ${
+                        className={`inline-flex items-center gap-1 h-8 px-3 sm:px-4 rounded-full type-label transition-all cursor-pointer ${
                           status === 'present'
                             ? 'bg-emerald-600 text-white shadow-[0_4px_12px_-4px_rgba(5,150,105,0.5)]'
                             : 'text-slate-600 dark:text-slate-300 hover:text-emerald-700'
@@ -557,7 +558,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                       </button>
                       <button
                         onClick={() => handleStatus(session, 'absent')}
-                        className={`inline-flex items-center gap-1.5 h-8 px-4 rounded-full type-label transition-all cursor-pointer ${
+                        className={`inline-flex items-center gap-1 h-8 px-3 sm:px-4 rounded-full type-label transition-all cursor-pointer ${
                           status === 'absent'
                             ? 'bg-rose-600 text-white shadow-[0_4px_12px_-4px_rgba(225,29,72,0.5)]'
                             : 'text-slate-600 dark:text-slate-300 hover:text-rose-700'
@@ -745,94 +746,115 @@ export const TodayView: React.FC<TodayViewProps> = ({
         </div>
       )}
 
-      {/* Extra Class Modal (Elevated Glass) */}
-      {showExtraModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-md p-4">
-          <form
-            onSubmit={handleExtraSubmit}
-            className="w-full max-w-md rounded-3xl glass-modal p-6 space-y-4 animate-fade-up"
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">
-                Add Extra Class
-              </h3>
+      {/* Extra Class Modal (Portal, Viewport-Safe, Pinned Footer) */}
+      <Modal
+        open={showExtraModal}
+        onClose={() => setShowExtraModal(false)}
+        title="Add Extra Class"
+        subtitle={formatReadableDate(selectedDate, true)}
+        asForm
+        onSubmit={handleExtraSubmit}
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setShowExtraModal(false)}
+              className="h-10 px-4 rounded-full text-sm font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.06] cursor-pointer"
+            >
+              Cancel
+            </button>
+            {data.subjects.length > 0 && (
               <button
-                type="button"
-                onClick={() => setShowExtraModal(false)}
-                className="p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-white/[0.06] cursor-pointer"
+                type="submit"
+                className="h-10 px-5 rounded-full bg-slate-900 dark:bg-teal-600 hover:opacity-90 text-white text-sm font-bold cursor-pointer"
               >
-                <X className="w-4 h-4 text-slate-500" />
+                Add Class
               </button>
+            )}
+          </>
+        }
+      >
+        {data.subjects.length === 0 ? (
+          <p className="text-sm text-slate-500 dark:text-slate-400 text-center py-6">
+            Add a subject in Timetable first.
+          </p>
+        ) : (
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <label className="type-label text-slate-600 dark:text-slate-300 block">Subject</label>
+              <select
+                value={extraForm.subjectId || data.subjects[0]?.id}
+                onChange={(e) => setExtraForm({ ...extraForm, subjectId: e.target.value })}
+                className="w-full h-11 px-3.5 rounded-2xl bg-slate-50 dark:bg-[#0B0F17] border border-slate-200 dark:border-white/[0.1] text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+              >
+                {data.subjects.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
             </div>
-            {data.subjects.length === 0 ? (
-              <p className="text-sm text-slate-500 text-center py-4">
-                Add a subject in Timetable first.
-              </p>
-            ) : (
-              <>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <label className="type-label text-slate-600 dark:text-slate-300 block">Start</label>
+                <input
+                  type="time"
+                  required
+                  value={extraForm.startTime}
+                  onChange={(e) => setExtraForm({ ...extraForm, startTime: e.target.value })}
+                  className="w-full h-11 px-3.5 rounded-2xl bg-slate-50 dark:bg-[#0B0F17] border border-slate-200 dark:border-white/[0.1] text-sm font-mono text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="type-label text-slate-600 dark:text-slate-300 block">End</label>
+                <input
+                  type="time"
+                  required
+                  value={extraForm.endTime}
+                  onChange={(e) => setExtraForm({ ...extraForm, endTime: e.target.value })}
+                  className="w-full h-11 px-3.5 rounded-2xl bg-slate-50 dark:bg-[#0B0F17] border border-slate-200 dark:border-white/[0.1] text-sm font-mono text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <label className="type-label text-slate-600 dark:text-slate-300 block">Type</label>
                 <select
-                  value={extraForm.subjectId || data.subjects[0]?.id}
-                  onChange={(e) => setExtraForm({ ...extraForm, subjectId: e.target.value })}
-                  className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-[#0B0F17] border border-slate-200 dark:border-white/[0.08] text-sm font-semibold"
+                  value={extraForm.type}
+                  onChange={(e) => setExtraForm({ ...extraForm, type: e.target.value as ClassType })}
+                  className="w-full h-11 px-3.5 rounded-2xl bg-slate-50 dark:bg-[#0B0F17] border border-slate-200 dark:border-white/[0.1] text-sm font-semibold text-slate-900 dark:text-white"
                 >
-                  {data.subjects.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
+                  <option value="lecture">Lecture</option>
+                  <option value="lab">Lab</option>
+                  <option value="tutorial">Tutorial</option>
+                  <option value="seminar">Seminar</option>
+                  <option value="other">Other</option>
                 </select>
-                <div className="grid grid-cols-2 gap-3">
-                  <input
-                    type="time"
-                    required
-                    value={extraForm.startTime}
-                    onChange={(e) => setExtraForm({ ...extraForm, startTime: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-[#0B0F17] border border-slate-200 dark:border-white/[0.08] text-sm font-mono"
-                  />
-                  <input
-                    type="time"
-                    required
-                    value={extraForm.endTime}
-                    onChange={(e) => setExtraForm({ ...extraForm, endTime: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-[#0B0F17] border border-slate-200 dark:border-white/[0.08] text-sm font-mono"
-                  />
-                </div>
+              </div>
+              <div className="space-y-1.5">
+                <label className="type-label text-slate-600 dark:text-slate-300 block">Room (optional)</label>
                 <input
                   type="text"
                   value={extraForm.room}
                   onChange={(e) => setExtraForm({ ...extraForm, room: e.target.value })}
-                  placeholder="Room (optional)"
-                  className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-[#0B0F17] border border-slate-200 dark:border-white/[0.08] text-sm"
+                  placeholder="e.g. A-204"
+                  className="w-full h-11 px-3.5 rounded-2xl bg-slate-50 dark:bg-[#0B0F17] border border-slate-200 dark:border-white/[0.1] text-sm text-slate-900 dark:text-white"
                 />
-                <input
-                  type="text"
-                  value={extraForm.note}
-                  onChange={(e) => setExtraForm({ ...extraForm, note: e.target.value })}
-                  placeholder="Note (optional)"
-                  className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-[#0B0F17] border border-slate-200 dark:border-white/[0.08] text-sm"
-                />
-              </>
-            )}
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setShowExtraModal(false)}
-                className="px-4 py-2 rounded-full text-sm font-semibold text-slate-500 hover:bg-slate-100 dark:hover:bg-white/[0.06] cursor-pointer"
-              >
-                Cancel
-              </button>
-              {data.subjects.length > 0 && (
-                <button
-                  type="submit"
-                  className="px-5 py-2 rounded-full bg-slate-900 dark:bg-teal-600 text-white text-sm font-bold cursor-pointer"
-                >
-                  Add Class
-                </button>
-              )}
+              </div>
             </div>
-          </form>
-        </div>
-      )}
+            <div className="space-y-1.5">
+              <label className="type-label text-slate-600 dark:text-slate-300 block">Note (optional)</label>
+              <input
+                type="text"
+                value={extraForm.note}
+                onChange={(e) => setExtraForm({ ...extraForm, note: e.target.value })}
+                placeholder="e.g. Makeup lecture"
+                className="w-full h-11 px-3.5 rounded-2xl bg-slate-50 dark:bg-[#0B0F17] border border-slate-200 dark:border-white/[0.1] text-sm text-slate-900 dark:text-white"
+              />
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 };

@@ -162,23 +162,26 @@ export function getSessionsForDate(data: AppData, dateISO: string): ScheduledSes
     });
   }
 
-  // 2) Add extra classes on this date
+  // 2) Add extra classes on this date (preserve historical record snapshot if edited later)
   for (const extra of data.extraClasses) {
     if (extra.date !== dateISO) continue;
     const key = `${dateISO}__${extra.id}`;
     const existingRecord = data.records[key];
+    const startTime = existingRecord?.startTime || extra.startTime;
+    const endTime = existingRecord?.endTime || extra.endTime;
+    const subjectId = existingRecord?.subjectId || extra.subjectId;
     sessionsMap.set(key, {
       key,
       date: dateISO,
       slotId: extra.id,
-      subjectId: extra.subjectId,
-      subject: subjectMap.get(extra.subjectId),
-      startTime: extra.startTime,
-      endTime: extra.endTime,
-      durationMinutes: minutesBetween(extra.startTime, extra.endTime),
-      room: extra.room || subjectMap.get(extra.subjectId)?.room,
-      faculty: extra.faculty || subjectMap.get(extra.subjectId)?.faculty,
-      type: extra.type,
+      subjectId,
+      subject: subjectMap.get(subjectId),
+      startTime,
+      endTime,
+      durationMinutes: minutesBetween(startTime, endTime),
+      room: existingRecord?.room || extra.room || subjectMap.get(subjectId)?.room,
+      faculty: extra.faculty || subjectMap.get(subjectId)?.faculty,
+      type: existingRecord?.type || extra.type,
       isExtra: true,
       extraNote: extra.note,
       record: existingRecord,
@@ -313,8 +316,8 @@ export function computeSubjectStats(
 
   let status: SubjectStats['status'] = 'none';
   if (totalHeld > 0) {
-    if (percentage >= target + 5) status = 'safe';
-    else if (percentage >= target) status = 'warning';
+    if (percentage + 1e-9 >= target + 5) status = 'safe';
+    else if (percentage + 1e-9 >= target) status = 'warning';
     else status = 'danger';
   }
 
@@ -418,15 +421,18 @@ export function getRecordsForSubject(
 }
 
 export function getAttendanceStreak(data: AppData): number {
-  const dates = Array.from(new Set(Object.values(data.records).map((r) => r.date))).sort().reverse();
+  const byDate = new Map<string, AttendanceRecord[]>();
+  for (const rec of Object.values(data.records)) {
+    if (rec.status === 'cancelled') continue;
+    const list = byDate.get(rec.date);
+    if (list) list.push(rec);
+    else byDate.set(rec.date, [rec]);
+  }
+  const dates = Array.from(byDate.keys()).sort().reverse();
   let streak = 0;
   for (const date of dates) {
-    const dayRecords = Object.values(data.records).filter(
-      (r) => r.date === date && r.status !== 'cancelled'
-    );
-    if (dayRecords.length === 0) continue;
-    const anyAbsent = dayRecords.some((r) => r.status === 'absent');
-    if (anyAbsent) break;
+    const dayRecords = byDate.get(date)!;
+    if (dayRecords.some((r) => r.status === 'absent')) break;
     streak++;
   }
   return streak;
