@@ -52,7 +52,6 @@ interface TodayViewProps {
   onAddExtraClass: (extra: ExtraClass) => void;
   onDeleteExtraClass: (extraId: string) => void;
   onNavigate: (view: AppView) => void;
-  onLoadSampleData: () => void;
 }
 
 export const TodayView: React.FC<TodayViewProps> = ({
@@ -65,7 +64,6 @@ export const TodayView: React.FC<TodayViewProps> = ({
   onAddExtraClass,
   onDeleteExtraClass,
   onNavigate,
-  onLoadSampleData,
 }) => {
   const today = todayISO();
   const isToday = selectedDate === today;
@@ -241,12 +239,6 @@ export const TodayView: React.FC<TodayViewProps> = ({
               >
                 <Upload className="w-4 h-4" />
                 Set Up Timetable
-              </button>
-              <button
-                onClick={onLoadSampleData}
-                className="inline-flex items-center gap-2 h-12 px-6 rounded-2xl bg-white/10 hover:bg-white/15 border border-white/15 text-white type-body font-semibold backdrop-blur-md transition-colors cursor-pointer"
-              >
-                Try Demo Data
               </button>
             </div>
           </div>

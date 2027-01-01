@@ -428,3 +428,84 @@ export async function fetchAllCloudData(): Promise<CloudResult<AppData>> {
     return { error: mapped.message, isAuthError: mapped.isAuthError, isNetworkError: mapped.isNetworkError };
   }
 }
+
+/**
+ * Permanently deletes all attendance data owned by the authenticated user
+ * (attendance, timetable/extra classes, holidays, subjects, and attachment pointer/file).
+ * Keeps the user's Auth account, profile identity, and user_settings intact.
+ */
+export async function resetAllUserCloudData(): Promise<CloudResult<{ warning?: string }>> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return {
+      error: 'You are offline. Reconnect to the internet to reset your cloud data.',
+      isNetworkError: true,
+    };
+  }
+
+  try {
+    const userId = await getAuthenticatedUserId();
+    const client = requireSupabase();
+
+    // Check existing attachment pointer before clearing profile reference.
+    const { data: profileRow, error: profileErr } = await client
+      .from('profiles')
+      .select('attachment_path')
+      .eq('id', userId)
+      .maybeSingle();
+
+    if (profileErr) {
+      const mapped = mapCloudError(profileErr);
+      return { error: mapped.message, isAuthError: mapped.isAuthError, isNetworkError: mapped.isNetworkError };
+    }
+
+    const attachmentPath = (profileRow as { attachment_path?: string | null } | null)?.attachment_path ?? null;
+
+    // Delete in strict FK dependency order: attendance -> timetable -> holidays -> subjects
+    const { error: attErr } = await client.from('attendance').delete().eq('user_id', userId);
+    if (attErr) {
+      const mapped = mapCloudError(attErr);
+      return { error: mapped.message, isAuthError: mapped.isAuthError, isNetworkError: mapped.isNetworkError };
+    }
+
+    const { error: ttErr } = await client.from('timetable').delete().eq('user_id', userId);
+    if (ttErr) {
+      const mapped = mapCloudError(ttErr);
+      return { error: mapped.message, isAuthError: mapped.isAuthError, isNetworkError: mapped.isNetworkError };
+    }
+
+    const { error: holErr } = await client.from('holidays').delete().eq('user_id', userId);
+    if (holErr) {
+      const mapped = mapCloudError(holErr);
+      return { error: mapped.message, isAuthError: mapped.isAuthError, isNetworkError: mapped.isNetworkError };
+    }
+
+    const { error: subErr } = await client.from('subjects').delete().eq('user_id', userId);
+    if (subErr) {
+      const mapped = mapCloudError(subErr);
+      return { error: mapped.message, isAuthError: mapped.isAuthError, isNetworkError: mapped.isNetworkError };
+    }
+
+    // Clear attachment pointer in profiles (keep student identity & user_settings intact).
+    const { error: clearMetaErr } = await client
+      .from('profiles')
+      .upsert({ id: userId, attachment_path: null, attachment_meta: null }, { onConflict: 'id' });
+
+    if (clearMetaErr) {
+      const mapped = mapCloudError(clearMetaErr);
+      return { error: mapped.message, isAuthError: mapped.isAuthError, isNetworkError: mapped.isNetworkError };
+    }
+
+    let warning: string | undefined;
+    if (attachmentPath && attachmentPath.startsWith(`${userId}/`) && !attachmentPath.includes('..')) {
+      const { error: storageErr } = await client.storage.from('timetables').remove([attachmentPath]);
+      if (storageErr) {
+        warning = 'Cloud records deleted, but removing the old timetable file from storage failed.';
+      }
+    }
+
+    return { data: { warning }, error: null };
+  } catch (err) {
+    const mapped = mapCloudError(err);
+    return { error: mapped.message, isAuthError: mapped.isAuthError, isNetworkError: mapped.isNetworkError };
+  }
+}

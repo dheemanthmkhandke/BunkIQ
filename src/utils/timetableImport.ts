@@ -295,13 +295,7 @@ export function parsePastedText(
 export function downloadTimetableTemplateCSV(): void {
   const csv = [
     'Day,Subject,Code,Start Time,End Time,Room,Type,Faculty',
-    'Monday,Data Structures,CS301,09:00,10:00,A-204,Lecture,Dr. Rao',
-    'Monday,Database Systems,CS302,10:15,11:15,A-301,Lecture,Prof. Menon',
-    'Monday,DSA Lab,CS305L,14:00,16:00,Lab 2,Lab,Prof. Iyer',
-    'Tuesday,Operating Systems,CS303,09:00,10:00,B-108,Lecture,Dr. Nair',
-    'Wednesday,Computer Networks,CS304,11:00,12:00,B-212,Lecture,Prof. Shetty',
-    'Thursday,Database Systems,CS302,09:00,10:00,A-301,Tutorial,Prof. Menon',
-    'Friday,Data Structures,CS301,10:15,11:15,A-204,Lecture,Dr. Rao',
+    'Monday,Subject Name,CODE,09:00,10:00,Room 101,Lecture,Faculty Name',
   ].join('\n');
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);

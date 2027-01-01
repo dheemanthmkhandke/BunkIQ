@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AppData } from '../types';
 import type { SyncConflict } from '../lib/offlineDB';
 import {
+  clearQueueAndConflictsForUser,
   enqueueOperation,
   getConflictsForUser,
   getQueueForUser,
@@ -248,6 +249,18 @@ export function useSync({ userId, enabled, onPulledData }: UseSyncOptions) {
     return 'synced';
   }, [enabled, userId, isSyncing, conflicts.length, isOnline, failedCount, pendingCount]);
 
+  const clearUserQueueState = useCallback(async () => {
+    clearBackoffTimer();
+    resyncRequestedRef.current = false;
+    if (userId) {
+      await clearQueueAndConflictsForUser(userId);
+    }
+    setPendingCount(0);
+    setFailedCount(0);
+    setConflicts([]);
+    setLastError(null);
+  }, [userId]);
+
   return {
     status,
     isOnline,
@@ -265,6 +278,7 @@ export function useSync({ userId, enabled, onPulledData }: UseSyncOptions) {
     syncNow,
     retryFailed,
     resolveConflictChoice,
+    clearUserQueueState,
     refreshCounts: () => (userId ? refreshCounts(userId) : Promise.resolve()),
   };
 }

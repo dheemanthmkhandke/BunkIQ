@@ -1,15 +1,16 @@
 import React, { useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Bell,
   BellOff,
   CheckCircle2,
   Download,
+  Loader2,
   LogOut,
   Moon,
   Plus,
   ShieldCheck,
   Smartphone,
-  Sparkles,
   Sun,
   Trash2,
   Upload,
@@ -26,13 +27,23 @@ import {
   showBrowserNotification,
 } from '../services/reminderService';
 import { DataMigrationCard } from './settings/DataMigrationCard';
+import { Modal } from './ui/Modal';
+
+export interface ResetDataOptions {
+  clearLocalBackup: boolean;
+}
+
+export interface ResetDataResult {
+  ok: boolean;
+  error: string | null;
+  warning?: string;
+}
 
 interface SettingsViewProps {
   data: AppData;
   onUpdateProfile: (patch: Partial<UserProfile>) => void;
   onImportBackup: (data: AppData) => void;
-  onLoadSampleData: () => void;
-  onClearAllData: () => void;
+  onClearAllData: (options: ResetDataOptions) => Promise<ResetDataResult>;
   authUserId?: string | null;
   authEmail?: string | null;
   authEmailVerified?: boolean;
@@ -45,7 +56,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   data,
   onUpdateProfile,
   onImportBackup,
-  onLoadSampleData,
   onClearAllData,
   authUserId,
   authEmail,
@@ -61,7 +71,29 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [permState, setPermState] = useState<ReminderPermissionState>(() =>
     getNotificationPermission()
   );
+  const [resetOpen, setResetOpen] = useState(false);
+  const [resetConfirmText, setResetConfirmText] = useState('');
+  const [resetClearLocal, setResetClearLocal] = useState(true);
+  const [resetting, setResetting] = useState(false);
+  const [resetError, setResetError] = useState<string | null>(null);
   const iosNonStandalone = isIosNonStandalone();
+
+  const handleConfirmReset = async () => {
+    if (resetConfirmText.trim().toUpperCase() !== 'RESET') return;
+    setResetting(true);
+    setResetError(null);
+    const res = await onClearAllData({
+      clearLocalBackup: isCloudMode ? resetClearLocal : true,
+    });
+    setResetting(false);
+    if (!res.ok) {
+      setResetError(res.error || 'Failed to reset data. Nothing was cleared locally.');
+      return;
+    }
+    setResetOpen(false);
+    setResetConfirmText('');
+    flash(res.warning ? res.warning : 'All selected attendance data has been reset.');
+  };
 
   const flash = (msg: string) => {
     setToast(msg);
@@ -208,7 +240,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               type="text"
               value={profile.studentName}
               onChange={(e) => onUpdateProfile({ studentName: e.target.value })}
-              placeholder="e.g. Dheemanth"
+              placeholder="Your full name"
               className="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm"
             />
           </div>
@@ -218,7 +250,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               type="text"
               value={profile.rollNumber}
               onChange={(e) => onUpdateProfile({ rollNumber: e.target.value })}
-              placeholder="e.g. CS24-042"
+              placeholder="Student / Roll ID"
               className="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-mono"
             />
           </div>
@@ -228,7 +260,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               type="text"
               value={profile.institution}
               onChange={(e) => onUpdateProfile({ institution: e.target.value })}
-              placeholder="e.g. ABC Institute of Technology"
+              placeholder="College or university name"
               className="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm"
             />
           </div>
@@ -238,7 +270,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               type="text"
               value={profile.semester}
               onChange={(e) => onUpdateProfile({ semester: e.target.value })}
-              placeholder="e.g. Semester 5"
+              placeholder="Current semester"
               className="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm"
             />
           </div>
@@ -516,44 +548,122 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             Restore Backup
           </button>
           <button
+            type="button"
             onClick={() => {
-              const msg = isCloudMode
-                ? 'Add a sample 5-subject timetable into your cloud account?'
-                : 'Load a sample 5-subject timetable with 21 days of attendance? This replaces current data.';
-              if (confirm(msg)) {
-                onLoadSampleData();
-                flash(isCloudMode ? 'Sample timetable queued for cloud sync.' : 'Sample data loaded!');
-              }
+              setResetError(null);
+              setResetConfirmText('');
+              setResetClearLocal(true);
+              setResetOpen(true);
             }}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-500/15 dark:hover:bg-indigo-500/25 text-indigo-700 dark:text-indigo-300 text-xs font-bold cursor-pointer"
-          >
-            <Sparkles className="w-4 h-4" />
-            Load Sample Data
-          </button>
-          <button
-            disabled={isCloudMode}
-            title={
-              isCloudMode
-                ? 'Disabled in cloud mode to protect synced records and local backups.'
-                : 'Erase all local BunkIQ data'
-            }
-            onClick={() => {
-              if (isCloudMode) {
-                flash('Reset All Data is disabled in cloud mode to protect your records.');
-                return;
-              }
-              if (confirm('Permanently erase ALL BunkIQ subjects, timetable, and attendance records?')) {
-                onClearAllData();
-                flash('All data cleared.');
-              }
-            }}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-500/15 dark:hover:bg-rose-500/25 disabled:opacity-45 disabled:cursor-not-allowed text-rose-700 dark:text-rose-300 text-xs font-bold cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-500/15 dark:hover:bg-rose-500/25 text-rose-700 dark:text-rose-300 text-xs font-bold cursor-pointer"
           >
             <Trash2 className="w-4 h-4" />
             Reset All Data
           </button>
         </div>
       </div>
+
+      {/* Explicit Reset All Data Confirmation Modal */}
+      <Modal
+        open={resetOpen}
+        onClose={() => {
+          if (!resetting) setResetOpen(false);
+        }}
+        title="Reset All Data"
+        subtitle={
+          isCloudMode
+            ? `Permanently clear synced data for ${authEmail || 'your account'}`
+            : 'Permanently clear all local BunkIQ data'
+        }
+        maxWidthClass="max-w-lg"
+        footer={
+          <>
+            <button
+              type="button"
+              disabled={resetting}
+              onClick={() => setResetOpen(false)}
+              className="h-10 px-4 rounded-full text-sm font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.06] disabled:opacity-50 cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={resetting || resetConfirmText.trim().toUpperCase() !== 'RESET'}
+              onClick={() => void handleConfirmReset()}
+              className="inline-flex items-center gap-1.5 h-10 px-5 rounded-full bg-rose-600 hover:bg-rose-700 disabled:opacity-45 disabled:cursor-not-allowed text-white text-sm font-bold cursor-pointer"
+            >
+              {resetting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
+              {resetting ? 'Resetting...' : 'Permanently Reset'}
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-4 text-xs text-slate-700 dark:text-slate-200 leading-relaxed">
+          <div className="rounded-2xl p-3.5 bg-rose-500/10 border border-rose-500/25 flex items-start gap-2.5 text-rose-800 dark:text-rose-200">
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>
+              This action permanently deletes your attendance records, subjects, timetable, extra
+              classes, holidays, and timetable attachment. Your sign-in account remains active.
+            </span>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2 text-center">
+            <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-[#0B0F17]">
+              <div className="font-mono text-base font-extrabold text-slate-900 dark:text-white tabular-nums">
+                {data.subjects.length}
+              </div>
+              <div className="type-micro text-slate-500">Subjects</div>
+            </div>
+            <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-[#0B0F17]">
+              <div className="font-mono text-base font-extrabold text-slate-900 dark:text-white tabular-nums">
+                {data.timetable.length + data.extraClasses.length}
+              </div>
+              <div className="type-micro text-slate-500">Classes</div>
+            </div>
+            <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-[#0B0F17]">
+              <div className="font-mono text-base font-extrabold text-slate-900 dark:text-white tabular-nums">
+                {Object.keys(data.records).length}
+              </div>
+              <div className="type-micro text-slate-500">Records</div>
+            </div>
+          </div>
+
+          {isCloudMode && (
+            <label className="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 dark:bg-[#0B0F17] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={resetClearLocal}
+                onChange={(e) => setResetClearLocal(e.target.checked)}
+                className="w-4 h-4 mt-0.5 accent-rose-600 rounded"
+              />
+              <span>
+                Also clear local backup (<code>bunkiq_data_v1</code>) and cached timetable file on
+                this device so old records won&apos;t reappear in Migration preview.
+              </span>
+            </label>
+          )}
+
+          <div className="space-y-1.5">
+            <label className="block font-bold text-slate-700 dark:text-slate-200">
+              Type <span className="font-mono text-rose-600 dark:text-rose-400">RESET</span> to confirm
+            </label>
+            <input
+              type="text"
+              value={resetConfirmText}
+              onChange={(e) => setResetConfirmText(e.target.value)}
+              placeholder="RESET"
+              autoComplete="off"
+              className="w-full h-11 px-3.5 rounded-xl bg-slate-50 dark:bg-[#0B0F17] border border-slate-200 dark:border-white/[0.12] font-mono text-sm focus:outline-none focus:ring-2 focus:ring-rose-500/40"
+            />
+          </div>
+
+          {resetError && (
+            <div className="rounded-xl p-3 bg-rose-500/15 text-rose-700 dark:text-rose-300 font-semibold">
+              {resetError}
+            </div>
+          )}
+        </div>
+      </Modal>
     </div>
   );
 };

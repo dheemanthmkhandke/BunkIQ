@@ -16,7 +16,7 @@ import {
   loadOfflineSnapshot,
   saveOfflineSnapshot,
 } from '../lib/offlineDB';
-import { generateUuid, isUuid } from '../services/cloudDataService';
+import { generateUuid, isUuid, resetAllUserCloudData } from '../services/cloudDataService';
 import { type SyncUIStatus, useSync } from './useSync';
 
 export type CloudSyncStatus = SyncUIStatus;
@@ -51,6 +51,7 @@ export interface UseCloudDataReturn {
   addHoliday: (holiday: Holiday) => Promise<void>;
   deleteHoliday: (holidayId: string) => Promise<void>;
   updateProfile: (patch: Partial<UserProfile>) => Promise<void>;
+  resetAllData: () => Promise<{ ok: boolean; error: string | null; warning?: string }>;
 }
 
 export function useCloudData(userId: string | null, enabled: boolean): UseCloudDataReturn {
@@ -565,6 +566,56 @@ export function useCloudData(userId: string | null, enabled: boolean): UseCloudD
     [commitLocalSnapshot, sync]
   );
 
+  const resetAllData = useCallback(async (): Promise<{
+    ok: boolean;
+    error: string | null;
+    warning?: string;
+  }> => {
+    if (!enabled || !userId) {
+      return { ok: false, error: 'Not signed in to cloud mode.' };
+    }
+
+    const res = await resetAllUserCloudData();
+    if (res.error) {
+      sync.setLastError(res.error);
+      return { ok: false, error: res.error };
+    }
+
+    // Cancel pending debounced mutations AFTER cloud reset is confirmed.
+    if (profileTimerRef.current) {
+      clearTimeout(profileTimerRef.current);
+      profileTimerRef.current = null;
+    }
+    pendingProfilePatchRef.current = {};
+    reasonTimersRef.current.forEach((t) => clearTimeout(t));
+    reasonTimersRef.current.clear();
+
+    await sync.clearUserQueueState();
+
+    // Clear per-user migration/attachment/reminder metadata so fresh state is completely clean.
+    try {
+      localStorage.removeItem(`bunkiq_migration_state_v1__${userId}`);
+      localStorage.removeItem(`bunkiq_pending_attachment_v1__${userId}`);
+      localStorage.removeItem(`bunkiq_last_reminder_date__${userId}`);
+    } catch {
+      // ignore storage removal errors
+    }
+
+    const nowIso = new Date().toISOString();
+    const cleared: AppData = {
+      ...createEmptyData(),
+      profile: { ...dataRef.current.profile },
+      attachmentMeta: null,
+    };
+    dataRef.current = cleared;
+    hasPulledFreshRef.current = true;
+    setCloudData(cleared);
+    sync.setLastSyncedAt(nowIso);
+    await saveOfflineSnapshot(userId, cleared, nowIso);
+
+    return { ok: true, error: null, warning: res.data?.warning };
+  }, [enabled, userId, sync]);
+
   const status: SyncUIStatus = !enabled || !userId ? 'idle' : !hasLoaded ? 'loading' : sync.status;
 
   return {
@@ -597,5 +648,6 @@ export function useCloudData(userId: string | null, enabled: boolean): UseCloudD
     addHoliday,
     deleteHoliday,
     updateProfile,
+    resetAllData,
   };
 }

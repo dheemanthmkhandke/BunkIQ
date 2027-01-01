@@ -174,3 +174,17 @@ export async function saveConflict(conflict: SyncConflict): Promise<boolean> {
 export async function removeConflict(conflictId: string): Promise<boolean> {
   return idbDelete(STORE_CONFLICTS, conflictId);
 }
+
+/**
+ * Deletes all pending/failed/conflict queue items and conflict records owned ONLY by `userId`.
+ */
+export async function clearQueueAndConflictsForUser(userId: string): Promise<void> {
+  const [queue, conflicts] = await Promise.all([
+    getQueueForUser(userId),
+    getConflictsForUser(userId),
+  ]);
+  await Promise.all([
+    ...queue.map((item) => idbDelete(STORE_QUEUE, item.id)),
+    ...conflicts.map((conflict) => idbDelete(STORE_CONFLICTS, conflict.id)),
+  ]);
+}

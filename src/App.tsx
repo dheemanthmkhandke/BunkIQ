@@ -23,7 +23,6 @@ import {
   loadAppData,
   saveAppData,
 } from './utils/storage';
-import { buildSampleData } from './data/sampleData';
 import { Layout } from './components/Layout';
 import { TodayView } from './components/TodayView';
 import { TimetableView } from './components/TimetableView';
@@ -580,14 +579,6 @@ export function App() {
           onAddExtraClass={handleAddExtraClass}
           onDeleteExtraClass={handleDeleteExtraClass}
           onNavigate={setActiveView}
-          onLoadSampleData={() => {
-            if (isCloudMode) {
-              const sample = buildSampleData();
-              void cloud.importTimetable(sample.subjects, sample.timetable, 'merge');
-              return;
-            }
-            setData(buildSampleData());
-          }}
         />
       )}
 
@@ -639,21 +630,31 @@ export function App() {
             }
             setData(restored);
           }}
-          onLoadSampleData={() => {
+          onClearAllData={async (options) => {
             if (isCloudMode) {
-              const sample = buildSampleData();
-              void cloud.importTimetable(sample.subjects, sample.timetable, 'merge');
-              return;
+              const res = await cloud.resetAllData();
+              if (!res.ok) return res;
+              if (options.clearLocalBackup) {
+                try {
+                  localStorage.removeItem('bunkiq_data_v1');
+                } catch {
+                  // ignore storage errors
+                }
+                await deleteTimetableAttachment();
+                setLocalData(createEmptyData());
+              }
+              return res;
             }
-            setData(buildSampleData());
-          }}
-          onClearAllData={() => {
-            if (isCloudMode) {
-              // Never silently wipe cloud records or historical local backups.
-              return;
+
+            try {
+              localStorage.removeItem('bunkiq_data_v1');
+              localStorage.removeItem('bunkiq_last_reminder_date__local');
+            } catch {
+              // ignore storage errors
             }
-            deleteTimetableAttachment();
+            await deleteTimetableAttachment();
             setData(createEmptyData());
+            return { ok: true, error: null };
           }}
           isCloudMode={isCloudMode}
           authUserId={auth.user?.id ?? null}
